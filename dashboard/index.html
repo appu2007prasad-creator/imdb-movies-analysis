@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IMDb Movies Analysis (2006-2016)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="hero">
+    <div class="container">
+      <div class="hero-top">
+        <div class="brand">
+          <div class="imdb-badge">IMDb</div>
+          <div>
+            <h1>IMDb Movies Dataset Explorer</h1>
+            <p class="hero-sub">1,000 films from 2006 to 2016 across ratings, box-office revenue, critics, and genres</p>
+          </div>
+        </div>
+        <div class="hero-actions">
+          <span class="pill" id="datasetBadge">Loading dataset...</span>
+          <button class="btn btn-gold" id="exportCsvBtn" type="button">Export Filtered CSV</button>
+        </div>
+      </div>
+
+      <nav class="tabs" role="tablist" aria-label="Dashboard sections">
+        <button class="tab-btn active" data-tab="overview" type="button">Overview &amp; Rankings</button>
+        <button class="tab-btn" data-tab="genres" type="button">Genres &amp; Years</button>
+        <button class="tab-btn" data-tab="critics" type="button">Critics vs. Audiences</button>
+        <button class="tab-btn" data-tab="talent" type="button">Directors &amp; Models</button>
+        <button class="tab-btn" data-tab="explorer" type="button">All Movies</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="filter-bar" aria-label="Global dataset filters">
+      <div class="field">
+        <label for="searchInput">Search Title, Director, or Actor</label>
+        <input id="searchInput" type="search" placeholder="e.g., Nolan, Dangal, Comedy, DiCaprio..." />
+      </div>
+      <div class="field">
+        <label for="genreSelect">Genre Filter</label>
+        <select id="genreSelect">
+          <option value="ALL">All Genres (1,000 films)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="yearFrom">Year From</label>
+        <select id="yearFrom"></select>
+      </div>
+      <div class="field">
+        <label for="yearTo">Year To</label>
+        <select id="yearTo"></select>
+      </div>
+      <div class="field">
+        <label for="minVotesSelect">Minimum Votes</label>
+        <select id="minVotesSelect">
+          <option value="0">All Votes</option>
+          <option value="50000">50,000+ votes</option>
+          <option value="100000">100,000+ votes</option>
+          <option value="250000">250,000+ votes</option>
+          <option value="500000">500,000+ votes</option>
+        </select>
+      </div>
+      <button class="btn" id="resetFiltersBtn" type="button">Reset</button>
+    </section>
+
+    <section class="kpi-grid" aria-label="Key metrics">
+      <div class="kpi-card">
+        <div class="kpi-label">Matching Films</div>
+        <div class="kpi-val num" id="kpiCount">—</div>
+        <div class="kpi-note" id="kpiCountNote">Out of 1,000 total</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Mean IMDb Rating</div>
+        <div class="kpi-val num" id="kpiRating">—</div>
+        <div class="kpi-note" id="kpiRatingNote">Median &amp; Weighted</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Median Box Office</div>
+        <div class="kpi-val num" id="kpiMedianRev">—</div>
+        <div class="kpi-note" id="kpiRevCoverage">Reported films</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Box Office</div>
+        <div class="kpi-val num" id="kpiTotalRev">—</div>
+        <div class="kpi-note">Cumulative reported gross</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Excellent Tier (&ge; 7.0)</div>
+        <div class="kpi-val num" id="kpiExcellent">—</div>
+        <div class="kpi-note" id="kpiRuntimeNote">Avg runtime</div>
+      </div>
+    </section>
+
+    <!-- TAB 1: OVERVIEW & RANKINGS -->
+    <section class="tab-panel active" id="tab-overview">
+      <div class="insight-banner" id="dataQualityBanner"></div>
+
+      <div class="grid-2">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Top 5 Rated Movies Overall</h2>
+              <p class="card-sub">Ranked by Rating then Votes (keeps Dangal despite missing Metascore)</p>
+            </div>
+            <div class="seg-toggle" data-rank-target="overall">
+              <button class="seg-btn active" data-mode="raw" type="button">Raw Rating</button>
+              <button class="seg-btn" data-mode="weighted" type="button">Bayesian WR</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table id="top5OverallTable">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Title</th>
+                  <th>Year</th>
+                  <th>Rating</th>
+                  <th>Weighted</th>
+                  <th>Votes</th>
+                  <th>Rev ($M)</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Top Filtered Films</h2>
+              <p class="card-sub" id="filteredTopSub">Highest-rated matches for the current filters</p>
+            </div>
+          </div>
+          <div class="chart-box" id="filteredTopChart"></div>
+        </article>
+      </div>
+
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>Top 10 Rated Comedy Movies</h2>
+            <p class="card-sub" id="comedyCardSub">Multi-label genre match across Comedy films, sorted by Rating then Votes</p>
+          </div>
+          <div class="seg-toggle" data-rank-target="comedy">
+            <button class="seg-btn active" data-mode="raw" type="button">Raw Rating</button>
+            <button class="seg-btn" data-mode="weighted" type="button">Bayesian WR</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="top10ComedyTable">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Title</th>
+                <th>Year</th>
+                <th>Director</th>
+                <th>Genre Tags</th>
+                <th>Rating</th>
+                <th>Weighted</th>
+                <th>Votes</th>
+                <th>Metascore</th>
+                <th>Rev ($M)</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <!-- TAB 2: GENRES & TEMPORAL TRENDS -->
+    <section class="tab-panel" id="tab-genres">
+      <div class="grid-2">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Release Volume &amp; Revenue by Year (2006–2016)</h2>
+              <p class="card-sub">Hover points to see release spike (297 films in 2016) vs. median revenue per film</p>
+            </div>
+          </div>
+          <div class="chart-box" id="yearlyTrendChart"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Genre Quality vs. Median Box Office</h2>
+              <p class="card-sub">Multi-label genre averages across genres with &ge; 15 films</p>
+            </div>
+          </div>
+          <div class="chart-box" id="genreScatterChart"></div>
+        </article>
+      </div>
+
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>Genre Breakdown (All 20 Genres)</h2>
+            <p class="card-sub">Click a genre row to filter the rest of the page</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="genreSummaryTable">
+            <thead>
+              <tr>
+                <th>Genre</th>
+                <th>Films</th>
+                <th>Share %</th>
+                <th>Mean Rating</th>
+                <th>Weighted Rating</th>
+                <th>% &ge; 7.0</th>
+                <th>Median Rev ($M)</th>
+                <th>Mean Rev ($M)</th>
+                <th>Mean Votes</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <!-- TAB 3: CRITICS VS AUDIENCES -->
+    <section class="tab-panel" id="tab-critics">
+      <div class="grid-2">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Metascore vs. IMDb User Rating</h2>
+              <p class="card-sub" id="criticStatsSub">Interactive scatter across active filtered movies with Metascore</p>
+            </div>
+          </div>
+          <div class="chart-box" id="criticScatterChart"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Correlations and Group Tests</h2>
+              <p class="card-sub">Pearson/Spearman correlations and Mann-Whitney U tests (SciPy)</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table id="statsTable">
+              <thead>
+                <tr>
+                  <th>Relationship / Hypothesis</th>
+                  <th>Sample n</th>
+                  <th>Metric</th>
+                  <th>p-value</th>
+                  <th>Takeaway</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+
+      <div class="grid-2">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Top Audience Favorites (Rating &gt;&gt; Metascore)</h2>
+              <p class="card-sub">Films loved significantly more by general audiences than film critics</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table id="audienceFavTable">
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Year</th>
+                  <th>IMDb</th>
+                  <th>Metascore</th>
+                  <th>Gap</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Top Critic Darlings (Metascore &gt;&gt; Rating)</h2>
+              <p class="card-sub">Critically acclaimed films with relatively cooler mainstream IMDb scores</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table id="criticDarlingTable">
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Year</th>
+                  <th>IMDb</th>
+                  <th>Metascore</th>
+                  <th>Gap</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- TAB 4: TALENT & ML DRIVERS -->
+    <section class="tab-panel" id="tab-talent">
+      <div class="grid-2">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Revenue &amp; Rating Models (5-Fold CV)</h2>
+              <p class="card-sub">Pre-release features (Year, Runtime, Genre) vs. full-feature baselines</p>
+            </div>
+          </div>
+          <div class="chart-box" id="mlImportanceChart"></div>
+          <div class="table-wrap" style="margin-top: 14px;">
+            <table id="mlMetricsTable">
+              <thead>
+                <tr>
+                  <th>Task &amp; Model</th>
+                  <th>Signal Scope</th>
+                  <th>Primary Metric</th>
+                  <th>Secondary Metric</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Top Directors (&ge; 3 Films)</h2>
+              <p class="card-sub">Ranked by Bayesian Weighted Rating to avoid 1-film variance; click row to filter</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table id="directorsTable">
+              <thead>
+                <tr>
+                  <th>Director</th>
+                  <th>Films</th>
+                  <th>Mean Rating</th>
+                  <th>Weighted</th>
+                  <th>Total Rev ($M)</th>
+                  <th>Top Film</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- TAB 5: MOVIE EXPLORER -->
+    <section class="tab-panel" id="tab-explorer">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>All Movies</h2>
+            <p class="card-sub">Click a header to sort or a row to view cast and synopsis</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="explorerTable">
+            <thead>
+              <tr>
+                <th class="sortable" data-sort="rank">Rank</th>
+                <th class="sortable" data-sort="title">Title</th>
+                <th class="sortable" data-sort="year">Year</th>
+                <th>Genre</th>
+                <th class="sortable" data-sort="director">Director</th>
+                <th class="sortable" data-sort="runtime">Runtime</th>
+                <th class="sortable" data-sort="rating">Rating</th>
+                <th class="sortable" data-sort="weighted_rating">Weighted</th>
+                <th class="sortable" data-sort="votes">Votes</th>
+                <th class="sortable" data-sort="revenue">Rev ($M)</th>
+                <th class="sortable" data-sort="metascore">Meta</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <span id="pagerInfo">Showing 0 films</span>
+          <div style="display:flex;gap:8px;">
+            <button class="btn" id="prevPageBtn" type="button">Previous</button>
+            <button class="btn" id="nextPageBtn" type="button">Next</button>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <footer class="footer">
+      <span>IMDb Top 1,000 Movies (2006-2016)</span>
+      <span>Click any film row for cast and synopsis</span>
+    </footer>
+  </main>
+
+  <div class="tooltip" id="chartTooltip"></div>
+
+  <div class="modal-backdrop" id="movieModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <h3 id="modalTitle">Movie Title</h3>
+          <p class="card-sub" id="modalMeta"></p>
+        </div>
+        <button class="btn" id="closeModalBtn" type="button">Close</button>
+      </div>
+      <div class="modal-grid" id="modalMetrics"></div>
+      <p style="font-size:0.94rem;color:#0f172a;margin:0 0 10px;" id="modalDesc"></p>
+      <p style="font-size:0.88rem;color:#475569;margin:0;" id="modalCast"></p>
+    </div>
+  </div>
+
+  <script src="report_data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
